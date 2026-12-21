@@ -42,6 +42,16 @@ DependencyEntryType unit_file_classify_dependency_entry(
                 const char *root,
                 char **ret_name);
 
+int unit_file_find_dropin_paths_full(
+                const char *original_root,
+                char **lookup_path,
+                Set *unit_path_cache,
+                char * const *uncached_dirs,
+                const char *dir_suffix,
+                const char *file_suffix,
+                const char *name,
+                const Set *aliases,
+                char ***ret);
 int unit_file_find_dropin_paths(
                 const char *original_root,
                 char **lookup_path,

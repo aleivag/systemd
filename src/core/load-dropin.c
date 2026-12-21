@@ -11,6 +11,7 @@
 #include "manager.h"
 #include "path-util.h"
 #include "strv.h"
+#include "unit-file.h"
 #include "unit.h"
 
 int unit_find_dropin_paths(Unit *u, bool use_unit_path_cache, char ***paths) {
@@ -22,6 +23,47 @@ int unit_find_dropin_paths(Unit *u, bool use_unit_path_cache, char ***paths) {
                                            ".d", ".conf",
                                            u->id, u->aliases,
                                            paths);
+}
+
+static bool manager_unit_path_cache_fresh(Manager *m) {
+        assert(m);
+
+        /* The path cache lists the contents of the lookup directories at the time it was built. As long as
+         * their modification times haven't changed since, no drop-in directory was created or removed in
+         * them, and the cache is as good as looking at the file system. */
+        return m->unit_path_cache &&
+                lookup_paths_timestamp_hash_same(&m->lookup_paths, m->unit_cache_timestamp_hash, /* ret_new= */ NULL);
+}
+
+int unit_find_dropin_paths_for_reload_check(Unit *u, char ***paths) {
+        assert(u);
+        assert(paths);
+
+        Manager *m = ASSERT_PTR(u->manager);
+        const LookupPaths *lp = &m->lookup_paths;
+
+        if (!manager_unit_path_cache_fresh(m))
+                return unit_find_dropin_paths(u, /* use_unit_path_cache= */ false, paths);
+
+        /* The directories under our exclusive control are not covered by the timestamp hash (see
+         * lookup_paths_mtime_exclude()), hence look at the file system for those. */
+        const char *candidates[] = {
+                lp->generator, lp->generator_early, lp->generator_late,
+                lp->transient, lp->persistent_control, lp->runtime_control,
+        };
+        const char *uncached[ELEMENTSOF(candidates) + 1] = {};
+        size_t n = 0;
+        FOREACH_ELEMENT(c, candidates)
+                if (*c)
+                        uncached[n++] = *c;
+
+        return unit_file_find_dropin_paths_full(/* original_root= */ NULL,
+                                                lp->search_path,
+                                                m->unit_path_cache,
+                                                (char**) uncached,
+                                                ".d", ".conf",
+                                                u->id, u->aliases,
+                                                paths);
 }
 
 static int process_deps(Unit *u, UnitDependency dependency, const char *dir_suffix) {

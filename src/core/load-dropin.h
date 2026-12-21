@@ -5,6 +5,7 @@
 
 /* Read service data supplementary drop-in directories */
 
+int unit_find_dropin_paths_for_reload_check(Unit *u, char ***paths);
 int unit_find_dropin_paths(Unit *u, bool use_unit_path_cache, char ***paths);
 
 int unit_load_dropin(Unit *u);

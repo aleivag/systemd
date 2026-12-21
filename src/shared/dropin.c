@@ -252,6 +252,7 @@ static int unit_file_expand_dropin_names(const char *name, char ***names) {
 static int unit_file_add_dir_if_exists(
                 const char *original_root,
                 Set *unit_path_cache,
+                char * const *uncached_dirs,
                 const char *unit_path,
                 const char *name,
                 const char *suffix,
@@ -271,7 +272,9 @@ static int unit_file_add_dir_if_exists(
         if (!path)
                 return log_oom();
 
-        if (unit_path_cache && !set_contains(unit_path_cache, path))
+        if (unit_path_cache &&
+            !strv_contains(uncached_dirs, unit_path) &&
+            !set_contains(unit_path_cache, path))
                 return 0;
 
         return unit_file_add_dir(original_root, path, resolve, dirs);
@@ -280,6 +283,7 @@ static int unit_file_add_dir_if_exists(
 static int unit_file_find_dirs(
                 const char *original_root,
                 Set *unit_path_cache,
+                char * const *uncached_dirs,
                 char **lookup_path,
                 const char *name,
                 const char *suffix,
@@ -308,7 +312,8 @@ static int unit_file_find_dirs(
          * handling. Other lookup directories are still tried independently. */
         STRV_FOREACH(p, lookup_path)
                 STRV_FOREACH(c, candidates)
-                        if (unit_file_add_dir_if_exists(original_root, unit_path_cache, *p, *c, suffix, resolve, dirs) < 0)
+                        if (unit_file_add_dir_if_exists(original_root, unit_path_cache, uncached_dirs,
+                                                        *p, *c, suffix, resolve, dirs) < 0)
                                 break;
 
         return 0;
@@ -359,6 +364,7 @@ static int unit_file_find_dropin_dirs(
                 const char *original_root,
                 char **lookup_path,
                 Set *unit_path_cache,
+                char * const *uncached_dirs,
                 const char *dir_suffix,
                 const char *name,
                 const Set *aliases,
@@ -371,10 +377,12 @@ static int unit_file_find_dropin_dirs(
         assert(ret);
 
         if (name)
-                (void) unit_file_find_dirs(original_root, unit_path_cache, lookup_path, name, dir_suffix, resolve, &dirs);
+                (void) unit_file_find_dirs(original_root, unit_path_cache, uncached_dirs,
+                                           lookup_path, name, dir_suffix, resolve, &dirs);
 
         SET_FOREACH(n, aliases)
-                (void) unit_file_find_dirs(original_root, unit_path_cache, lookup_path, n, dir_suffix, resolve, &dirs);
+                (void) unit_file_find_dirs(original_root, unit_path_cache, uncached_dirs,
+                                           lookup_path, n, dir_suffix, resolve, &dirs);
 
         /* All the names in the unit are of the same type so just grab one. */
         n = name ?: (const char*) set_first(aliases);
@@ -390,6 +398,7 @@ static int unit_file_find_dropin_dirs(
                  * and should be able to be overridden by more specific drop-ins. */
                 (void) unit_file_find_dirs(original_root,
                                            unit_path_cache,
+                                           uncached_dirs,
                                            lookup_path,
                                            unit_type_to_string(type),
                                            dir_suffix,
@@ -401,10 +410,11 @@ static int unit_file_find_dropin_dirs(
         return 0;
 }
 
-int unit_file_find_dropin_paths(
+int unit_file_find_dropin_paths_full(
                 const char *original_root,
                 char **lookup_path,
                 Set *unit_path_cache,
+                char * const *uncached_dirs,
                 const char *dir_suffix,
                 const char *file_suffix,
                 const char *name,
@@ -416,8 +426,10 @@ int unit_file_find_dropin_paths(
 
         assert(ret);
 
-        r = unit_file_find_dropin_dirs(original_root, lookup_path, unit_path_cache, dir_suffix, name, aliases,
-                                       /* resolve= */ true, &dirs);
+        /* unit_path_cache, if set, lists the paths known to exist in the lookup directories. Candidates in
+         * a lookup directory listed in uncached_dirs are checked on disk even then. */
+        r = unit_file_find_dropin_dirs(original_root, lookup_path, unit_path_cache, uncached_dirs,
+                                       dir_suffix, name, aliases, /* resolve= */ true, &dirs);
         if (r < 0)
                 return r;
 
@@ -431,6 +443,21 @@ int unit_file_find_dropin_paths(
                 return log_warning_errno(r, "Failed to create the list of configuration files: %m");
 
         return 1;
+}
+
+int unit_file_find_dropin_paths(
+                const char *original_root,
+                char **lookup_path,
+                Set *unit_path_cache,
+                const char *dir_suffix,
+                const char *file_suffix,
+                const char *name,
+                const Set *aliases,
+                char ***ret) {
+
+        return unit_file_find_dropin_paths_full(original_root, lookup_path, unit_path_cache,
+                                                /* uncached_dirs= */ NULL,
+                                                dir_suffix, file_suffix, name, aliases, ret);
 }
 
 int unit_file_find_dropin_entry(
@@ -458,6 +485,7 @@ int unit_file_find_dropin_entry(
                         original_root,
                         lookup_path,
                         /* unit_path_cache= */ NULL,
+                        /* uncached_dirs= */ NULL,
                         dir_suffix,
                         name,
                         aliases,
