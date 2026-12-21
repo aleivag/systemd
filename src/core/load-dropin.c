@@ -2,6 +2,8 @@
 
 #include <sys/stat.h>
 
+#include "sd-event.h"
+
 #include "conf-parser.h"
 #include "dropin.h"
 #include "fs-util.h"
@@ -26,13 +28,29 @@ int unit_find_dropin_paths(Unit *u, bool use_unit_path_cache, char ***paths) {
 }
 
 static bool manager_unit_path_cache_fresh(Manager *m) {
+        uint64_t iteration;
+
         assert(m);
+
+        if (!m->unit_path_cache)
+                return false;
+
+        /* Checking the timestamp hash means a stat() of every lookup directory. Callers that ask about
+         * many units, like io.systemd.Unit.List(), do so within a single event loop iteration, hence only
+         * check once per iteration. */
+        if (sd_event_get_iteration(m->event, &iteration) < 0)
+                iteration = UINT64_MAX;
+        else if (m->unit_path_cache_checked_iteration == iteration)
+                return m->unit_path_cache_fresh;
 
         /* The path cache lists the contents of the lookup directories at the time it was built. As long as
          * their modification times haven't changed since, no drop-in directory was created or removed in
          * them, and the cache is as good as looking at the file system. */
-        return m->unit_path_cache &&
-                lookup_paths_timestamp_hash_same(&m->lookup_paths, m->unit_cache_timestamp_hash, /* ret_new= */ NULL);
+        m->unit_path_cache_fresh = lookup_paths_timestamp_hash_same(&m->lookup_paths,
+                                                                    m->unit_cache_timestamp_hash,
+                                                                    /* ret_new= */ NULL);
+        m->unit_path_cache_checked_iteration = iteration;
+        return m->unit_path_cache_fresh;
 }
 
 int unit_find_dropin_paths_for_reload_check(Unit *u, char ***paths) {

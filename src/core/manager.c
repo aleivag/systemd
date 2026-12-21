@@ -756,6 +756,7 @@ static void manager_free_unit_name_maps(Manager *m) {
         m->unit_name_map = hashmap_free(m->unit_name_map);
         m->unit_path_cache = set_free(m->unit_path_cache);
         m->unit_cache_timestamp_hash = 0;
+        m->unit_path_cache_checked_iteration = UINT64_MAX;
 }
 
 static int manager_setup_run_queue(Manager *m) {
@@ -946,6 +947,8 @@ int manager_new(RuntimeScope runtime_scope, ManagerTestRunFlags test_run_flags, 
                 .watchdog_overridden[WATCHDOG_PRETIMEOUT] = USEC_INFINITY,
 
                 .show_status_overridden = _SHOW_STATUS_INVALID,
+
+                .unit_path_cache_checked_iteration = UINT64_MAX,
 
                 .notify_fd = -EBADF,
                 .signal_fd = -EBADF,

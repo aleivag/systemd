@@ -309,6 +309,9 @@ typedef struct Manager {
         Hashmap *unit_name_map;
         Set *unit_path_cache;
         uint64_t unit_cache_timestamp_hash;
+        /* Whether unit_path_cache was found to be up to date, and in which event loop iteration */
+        uint64_t unit_path_cache_checked_iteration;
+        bool unit_path_cache_fresh;
 
         /* We don't have support for atomically enabling/disabling units, and unit_file_state might become
          * outdated if such operations failed half-way. Therefore, we set this flag if changes to unit files
