@@ -6,7 +6,7 @@ load("@tine//distribution:defs.bzl", "distribution")
 # configuration. The common list contains the packages of the common mkosi.conf files. Each distribution's
 # list contains the packages of its own files in mkosi.conf.d.
 
-# The Debian kernel and QEMU packages have the architecture in their names. The BUCK file therefore adds
+# The Debian kernel and QEMU packages have the architecture in their names. BUCK.tine therefore adds
 # them to the box per architecture.
 BOX = distribution.packages(
     [

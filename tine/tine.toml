@@ -3,5 +3,8 @@ root = "."
 tine = "tine/tine"
 settings = "tine/settings"
 
+[buckconfig.buildfile]
+name = "BUCK.tine"
+
 [buckconfig.tine]
 distribution = "fedora"
