@@ -157,25 +157,28 @@ uint64_t system_tasks_max(void) {
 }
 
 uint64_t system_tasks_max_scale(uint64_t v, uint64_t max) {
-        uint64_t t, m;
+        /* Shortcut this case, without determining the system's maximum */
+        if (v == 0)
+                return 0;
 
+        return tasks_max_scale(system_tasks_max(), v, max);
+}
+
+uint64_t tasks_max_scale(uint64_t tasks_max, uint64_t v, uint64_t max) {
         /* Shortcut two special cases */
         if (v == 0)
                 return 0;
         if (v == max)
-                return system_tasks_max();
+                return tasks_max;
 
         assert(max > 0);
+        assert(tasks_max > 0);
 
-        /* Multiply the system's task value by the fraction v/max. Hence, if max==100 this calculates percentages
-         * relative to the system's maximum number of tasks. Returns UINT64_MAX on overflow. */
+        /* Multiply tasks_max by the fraction v/max. Hence, if max==100 this calculates percentages relative
+         * to tasks_max. Returns UINT64_MAX on overflow. */
 
-        t = system_tasks_max();
-        assert(t > 0);
-
-        if (v > UINT64_MAX / t) /* overflow? */
+        if (v > UINT64_MAX / tasks_max) /* overflow? */
                 return UINT64_MAX;
 
-        m = t * v;
-        return m / max;
+        return tasks_max * v / max;
 }

@@ -86,4 +86,20 @@ TEST(system_tasks_max_scale) {
         ASSERT_EQ(system_tasks_max_scale(UINT64_MAX/4, UINT64_MAX), UINT64_MAX);
 }
 
+TEST(tasks_max_scale) {
+        ASSERT_EQ(tasks_max_scale(4194304, 0, 100), 0U);
+        ASSERT_EQ(tasks_max_scale(4194304, 100, 100), 4194304U);
+        ASSERT_EQ(tasks_max_scale(4194304, 15, 100), 629145U);
+        ASSERT_EQ(tasks_max_scale(4194304, 3, 2), 6291456U);
+        ASSERT_EQ(tasks_max_scale(1, 1, 3), 0U);
+        ASSERT_EQ(tasks_max_scale(2, UINT64_MAX/2 + 1, 1), UINT64_MAX);
+        ASSERT_EQ(tasks_max_scale(2, UINT64_MAX/2, 1), UINT64_MAX - 1);
+        ASSERT_EQ(tasks_max_scale(4194304, UINT64_MAX, UINT64_MAX), 4194304U);
+
+        uint64_t t = system_tasks_max();
+        ASSERT_EQ(tasks_max_scale(t, 15, 100), system_tasks_max_scale(15, 100));
+        ASSERT_EQ(tasks_max_scale(t, UINT32_MAX - 1, UINT32_MAX),
+                  system_tasks_max_scale(UINT32_MAX - 1, UINT32_MAX));
+}
+
 DEFINE_TEST_MAIN(LOG_INFO);
