@@ -310,6 +310,10 @@ typedef struct Manager {
         Set *unit_path_cache;
         uint64_t unit_cache_timestamp_hash;
 
+        /* physical_memory() and system_tasks_max(), and the event loop iteration they were computed in */
+        uint64_t physical_memory, physical_memory_iteration;
+        uint64_t system_tasks_max, system_tasks_max_iteration;
+
         /* We don't have support for atomically enabling/disabling units, and unit_file_state might become
          * outdated if such operations failed half-way. Therefore, we set this flag if changes to unit files
          * are made, and reset it after daemon-reload. If set, we report that daemon-reload is needed through

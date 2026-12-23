@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "sd-bus.h"
+#include "sd-event.h"
 #include "sd-messages.h"
 
 #include "af-list.h"
@@ -72,6 +73,63 @@ uint64_t cgroup_tasks_max_resolve(const CGroupTasksMax *tasks_max) {
                 return tasks_max->value;
 
         return system_tasks_max_scale(tasks_max->value, tasks_max->scale);
+}
+
+/* physical_memory() and system_tasks_max() describe the whole machine, and read a few files each. Callers
+ * that report on many units, like io.systemd.Unit.List(), do so within a single event loop iteration, hence
+ * compute them once per iteration. Returns true if the value cached for *iteration is from the current
+ * iteration, otherwise updates *iteration and returns false, and the caller is expected to compute it. */
+static bool manager_cached_this_iteration(Manager *m, uint64_t *iteration) {
+        uint64_t current;
+
+        assert(m);
+        assert(iteration);
+
+        if (sd_event_get_iteration(m->event, &current) < 0)
+                return false;
+        if (*iteration == current)
+                return true;
+
+        *iteration = current;
+        return false;
+}
+
+static uint64_t manager_physical_memory(Manager *m) {
+        assert(m);
+
+        if (!manager_cached_this_iteration(m, &m->physical_memory_iteration))
+                m->physical_memory = physical_memory();
+
+        return m->physical_memory;
+}
+
+static uint64_t manager_system_tasks_max(Manager *m) {
+        assert(m);
+
+        if (!manager_cached_this_iteration(m, &m->system_tasks_max_iteration))
+                m->system_tasks_max = system_tasks_max();
+
+        return m->system_tasks_max;
+}
+
+static void manager_forget_system_tasks_max(Manager *m) {
+        assert(m);
+
+        m->system_tasks_max_iteration = UINT64_MAX;
+}
+
+static uint64_t manager_tasks_max_resolve(Manager *m, const CGroupTasksMax *tasks_max) {
+        assert(m);
+        assert(tasks_max);
+
+        /* Like cgroup_tasks_max_resolve(), but with the system's maximum from manager_system_tasks_max() */
+
+        if (tasks_max->scale == 0)
+                return tasks_max->value;
+        if (tasks_max->value == 0)
+                return 0;
+
+        return tasks_max_scale(manager_system_tasks_max(m), tasks_max->value, tasks_max->scale);
 }
 
 bool manager_owns_host_root_cgroup(Manager *m) {
@@ -1618,9 +1676,11 @@ static void cgroup_context_apply(
                         if (cgroup_tasks_max_isset(&c->tasks_max)) {
                                 u->manager->sysctl_pid_max_changed = true;
                                 r = procfs_tasks_set_limit(cgroup_tasks_max_resolve(&c->tasks_max));
-                        } else if (u->manager->sysctl_pid_max_changed)
+                                manager_forget_system_tasks_max(u->manager);
+                        } else if (u->manager->sysctl_pid_max_changed) {
                                 r = procfs_tasks_set_limit(TASKS_MAX);
-                        else
+                                manager_forget_system_tasks_max(u->manager);
+                        } else
                                 r = 0;
                         if (r < 0)
                                 log_unit_full_errno(u, LOG_LEVEL_CGROUP_WRITE(r), r,
@@ -3532,7 +3592,7 @@ int unit_get_memory_available(Unit *u, uint64_t *ret) {
                 /* in case of error, previous current propagates as lower bound */
 
                 if (unit_has_name(u, SPECIAL_ROOT_SLICE))
-                        unit_limit = physical_memory();
+                        unit_limit = manager_physical_memory(u->manager);
                 else if (unit_context->memory_max == UINT64_MAX && unit_context->memory_high == UINT64_MAX)
                         continue;
                 unit_limit = MIN3(unit_limit, unit_context->memory_max, unit_context->memory_high);
@@ -3747,9 +3807,9 @@ static uint64_t unit_get_effective_limit_one(Unit *u, CGroupLimitType type) {
                 switch (type) {
                         case CGROUP_LIMIT_MEMORY_MAX:
                         case CGROUP_LIMIT_MEMORY_HIGH:
-                                return physical_memory();
+                                return manager_physical_memory(u->manager);
                         case CGROUP_LIMIT_TASKS_MAX:
-                                return system_tasks_max();
+                                return manager_system_tasks_max(u->manager);
                         default:
                                 assert_not_reached();
                 }
@@ -3761,7 +3821,7 @@ static uint64_t unit_get_effective_limit_one(Unit *u, CGroupLimitType type) {
                 case CGROUP_LIMIT_MEMORY_HIGH:
                         return cc->memory_high;
                 case CGROUP_LIMIT_TASKS_MAX:
-                        return cgroup_tasks_max_resolve(&cc->tasks_max);
+                        return manager_tasks_max_resolve(u->manager, &cc->tasks_max);
                 default:
                         assert_not_reached();
         }

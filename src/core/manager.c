@@ -948,6 +948,9 @@ int manager_new(RuntimeScope runtime_scope, ManagerTestRunFlags test_run_flags, 
 
                 .show_status_overridden = _SHOW_STATUS_INVALID,
 
+                .physical_memory_iteration = UINT64_MAX,
+                .system_tasks_max_iteration = UINT64_MAX,
+
                 .notify_fd = -EBADF,
                 .signal_fd = -EBADF,
                 .user_lookup_fds = EBADF_PAIR,

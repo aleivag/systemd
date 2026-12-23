@@ -45,6 +45,9 @@ testcase_tasks_max_scale_serialize() {
     local tasks_max_after
     tasks_max_after=$(systemctl show -P TasksMax "${unit}")
     assert_eq "${tasks_max_before}" "${tasks_max_after}"
+
+    # The slices above have no TasksMax=, so the effective limit is the percentage resolved the same way
+    assert_eq "$(systemctl show -P EffectiveTasksMax "${unit}")" "${tasks_max_after}"
 }
 
 run_testcases
